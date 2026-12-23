@@ -22,15 +22,19 @@ def verify_password(password: str, hashed_password: str):
     return password_hasher.verify(password, hashed_password)
 
 
+
 # JWT configuration
-SECRET_KEY = os.getenv(
-    "FHGSUErfKzZ1dGbGYie7hQS24YEz170frS_uL1tgCjM",
-    "dev-only-change-this-secret-key"
-)
+SECRET_KEY = os.getenv("SECRET_KEY")
+
+if not SECRET_KEY:
+    raise RuntimeError(
+        "SECRET_KEY is missing. Please configure your .env file."
+    )
 
 ALGORITHM = "HS256"
 
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
+
 
 
 def create_access_token(data: dict):
