@@ -1,4 +1,5 @@
-
+from dotenv import load_dotenv
+load_dotenv()
 import os
 import secrets
 import hashlib
@@ -23,7 +24,7 @@ def verify_password(password: str, hashed_password: str):
 
 # JWT configuration
 SECRET_KEY = os.getenv(
-    "SECRET_KEY",
+    "FHGSUErfKzZ1dGbGYie7hQS24YEz170frS_uL1tgCjM",
     "dev-only-change-this-secret-key"
 )
 
