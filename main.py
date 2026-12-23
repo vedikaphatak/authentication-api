@@ -9,7 +9,6 @@ from fastapi import (
 )
 
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-
 from sqlalchemy.orm import Session
 
 from database import engine, Base, get_db
@@ -37,14 +36,10 @@ app = FastAPI(
     version="1.0.0"
 )
 
-
 security = HTTPBearer()
 
 
-# ---------------------------------
 # GET CURRENT AUTHENTICATED USER
-# ---------------------------------
-
 def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
@@ -55,6 +50,7 @@ def get_current_user(
         payload = decode_access_token(token)
         user_id = int(payload["sub"])
         jti = payload["jti"]
+        token_version = payload.get("ver", 0)
 
     except Exception:
         raise HTTPException(
@@ -82,13 +78,16 @@ def get_current_user(
             detail="User not found"
         )
 
+    if token_version != user.token_version:
+        raise HTTPException(
+            status_code=401,
+            detail="Session expired. Please login again."
+        )
+
     return user
 
 
-# ---------------------------------
 # HOME
-# ---------------------------------
-
 @app.get("/")
 def home():
     return {
@@ -97,10 +96,7 @@ def home():
     }
 
 
-# ---------------------------------
 # REGISTER
-# ---------------------------------
-
 @app.post(
     "/register",
     response_model=schemas.UserResponse,
@@ -110,7 +106,6 @@ def register(
     user_data: schemas.RegisterRequest,
     db: Session = Depends(get_db)
 ):
-
     existing_user = db.query(models.User).filter(
         models.User.email == user_data.email
     ).first()
@@ -135,16 +130,12 @@ def register(
     return new_user
 
 
-# ---------------------------------
 # LOGIN
-# ---------------------------------
-
 @app.post("/login")
 def login(
     login_data: schemas.LoginRequest,
     db: Session = Depends(get_db)
 ):
-
     user = db.query(models.User).filter(
         models.User.email == login_data.email
     ).first()
@@ -159,7 +150,8 @@ def login(
         )
 
     access_token = create_access_token({
-        "sub": str(user.id)
+        "sub": str(user.id),
+        "ver": user.token_version
     })
 
     return {
@@ -169,10 +161,7 @@ def login(
     }
 
 
-# ---------------------------------
 # CURRENT USER PROFILE
-# ---------------------------------
-
 @app.get("/me", response_model=schemas.UserResponse)
 def get_my_profile(
     current_user: models.User = Depends(get_current_user)
@@ -180,17 +169,13 @@ def get_my_profile(
     return current_user
 
 
-# ---------------------------------
 # LOGOUT
-# ---------------------------------
-
 @app.post("/logout")
 def logout(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     current_user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-
     payload = decode_access_token(credentials.credentials)
 
     revoked_token = models.RevokedToken(
@@ -205,59 +190,45 @@ def logout(
     }
 
 
-# ---------------------------------
 # FORGOT PASSWORD
-# ---------------------------------
-
 @app.post("/forgot-password")
 def forgot_password(
     request: schemas.ForgotPasswordRequest,
     db: Session = Depends(get_db)
 ):
-
     user = db.query(models.User).filter(
         models.User.email == request.email
     ).first()
 
-    if not user:
-        return {
-            "message": "If the account exists, a reset request has been created."
-        }
+    if user:
+        reset_token = generate_reset_token()
+        token_hash = hash_reset_token(reset_token)
 
-    # Generate secure random token
-    reset_token = generate_reset_token()
+        reset_record = models.PasswordResetToken(
+            user_id=user.id,
+            token_hash=token_hash,
+            expires_at=int(time.time()) + 900,
+            used=False
+        )
 
-    # Store only token hash
-    token_hash = hash_reset_token(reset_token)
+        db.add(reset_record)
+        db.commit()
 
-    reset_record = models.PasswordResetToken(
-        user_id=user.id,
-        token_hash=token_hash,
-        expires_at=int(time.time()) + 900,
-        used=False
-    )
+        # Local development demo only.
+        # In production, send this token through verified email.
+        print(f"Development password reset token: {reset_token}")
 
-    db.add(reset_record)
-    db.commit()
-
-    # Development demo only
     return {
-        "message": "Password reset request created",
-        "reset_token": reset_token,
-        "note": "Development only. In production, send this token through verified email."
+        "message": "If the account exists, a password reset request has been created."
     }
 
 
-# ---------------------------------
 # RESET PASSWORD
-# ---------------------------------
-
 @app.post("/reset-password")
 def reset_password(
     request: schemas.ResetPasswordRequest,
     db: Session = Depends(get_db)
 ):
-
     token_hash = hash_reset_token(request.token)
 
     reset_record = db.query(
@@ -290,6 +261,9 @@ def reset_password(
         )
 
     user.password_hash = hash_password(request.new_password)
+
+    # Invalidate all previously issued JWT tokens
+    user.token_version += 1
 
     reset_record.used = True
 
