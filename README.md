@@ -26,7 +26,7 @@ A secure user authentication backend built using Python and FastAPI.
 ## Installation
 
 ```bash
-git clone YOUR_REPOSITORY_URL
+git clone https://github.com/vedikaphatak/authentication-api.git
 cd authentication-api
 python -m venv .venv
 ```
