@@ -272,3 +272,20 @@ def reset_password(
     return {
         "message": "Password reset successfully. Please login with your new password."
     }
+
+
+# GET ALL REGISTERED USERS
+@app.get("/users", tags=["Users"])
+def get_all_users(db: Session = Depends(get_db)):
+    users = db.query(models.User).all()
+
+    return [
+        {
+            "id": user.id,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+            "email": user.email,
+            "created_at": user.created_at
+        }
+        for user in users
+    ]

@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 *.pyc
-auth.db
 .env
-.pytest_cache/
+auth.db
+auth-backup.db
+*.db
