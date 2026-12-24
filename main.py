@@ -1,4 +1,6 @@
-
+from datetime import datetime, timedelta, timezone
+from sqlalchemy import update
+import library_schemas
 import time
 
 from fastapi import (
@@ -289,3 +291,188 @@ def get_all_users(db: Session = Depends(get_db)):
         }
         for user in users
     ]
+
+# =========================
+# LIBRARY MANAGEMENT APIs
+# =========================
+
+# VIEW ALL BOOKS
+@app.get("/books", response_model=list[library_schemas.BookResponse], tags=["Library"])
+def get_books(db: Session = Depends(get_db)):
+    return db.query(models.Book).order_by(models.Book.id).all()
+
+
+# VIEW AVAILABLE BOOKS
+@app.get("/books/available", response_model=list[library_schemas.BookResponse], tags=["Library"])
+def get_available_books(db: Session = Depends(get_db)):
+    return db.query(models.Book).filter(
+        models.Book.available_copies > 0
+    ).all()
+
+
+# ADD A BOOK
+@app.post("/books", response_model=library_schemas.BookResponse, status_code=201, tags=["Library"])
+def add_book(
+    book_data: library_schemas.BookCreate,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    existing = db.query(models.Book).filter(
+        models.Book.isbn == book_data.isbn
+    ).first()
+
+    if existing:
+        raise HTTPException(status_code=409, detail="ISBN already exists")
+
+    book = models.Book(
+        title=book_data.title,
+        author=book_data.author,
+        isbn=book_data.isbn,
+        total_copies=book_data.total_copies,
+        available_copies=book_data.total_copies
+    )
+
+    db.add(book)
+    db.commit()
+    db.refresh(book)
+
+    return book
+
+
+# ISSUE A BOOK
+@app.post("/books/issue/{book_id}", tags=["Library"])
+def issue_book(
+    book_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    book = db.query(models.Book).filter(
+        models.Book.id == book_id
+    ).first()
+
+    if not book:
+        raise HTTPException(status_code=404, detail="Book not found")
+
+    existing_issue = db.query(models.BookIssue).filter(
+        models.BookIssue.book_id == book_id,
+        models.BookIssue.user_id == current_user.id,
+        models.BookIssue.status == "issued"
+    ).first()
+
+    if existing_issue:
+        raise HTTPException(
+            status_code=409,
+            detail="You have already issued this book"
+        )
+
+    try:
+        result = db.execute(
+            update(models.Book)
+            .where(
+                models.Book.id == book_id,
+                models.Book.available_copies > 0
+            )
+            .values(
+                available_copies=models.Book.available_copies - 1
+            )
+        )
+
+        if result.rowcount == 0:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Book is currently unavailable"
+            )
+
+        issue = models.BookIssue(
+            user_id=current_user.id,
+            book_id=book_id,
+            due_date=datetime.now(timezone.utc) + timedelta(days=14),
+            status="issued"
+        )
+
+        db.add(issue)
+        db.commit()
+        db.refresh(issue)
+
+        return {
+            "message": "Book issued successfully",
+            "issue_id": issue.id,
+            "book": book.title,
+            "due_date": issue.due_date
+        }
+
+    except HTTPException:
+        raise
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Book issue failed")
+
+
+# RETURN A BOOK
+@app.post("/books/return/{book_id}", tags=["Library"])
+def return_book(
+    book_id: int,
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    issue = db.query(models.BookIssue).filter(
+        models.BookIssue.book_id == book_id,
+        models.BookIssue.user_id == current_user.id,
+        models.BookIssue.status == "issued"
+    ).first()
+
+    if not issue:
+        raise HTTPException(
+            status_code=404,
+            detail="No active issue found for this book"
+        )
+
+    try:
+        issue.status = "returned"
+        issue.returned_at = datetime.now(timezone.utc)
+
+        result = db.execute(
+            update(models.Book)
+            .where(models.Book.id == book_id)
+            .values(
+                available_copies=models.Book.available_copies + 1
+            )
+        )
+
+        if result.rowcount == 0:
+            db.rollback()
+            raise HTTPException(status_code=404, detail="Book not found")
+
+        db.commit()
+
+        return {"message": "Book returned successfully"}
+
+    except HTTPException:
+        raise
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Book return failed")
+
+
+# VIEW MY BORROWED BOOKS
+@app.get("/my-books", tags=["Library"])
+def my_books(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    return db.query(models.BookIssue).filter(
+        models.BookIssue.user_id == current_user.id,
+        models.BookIssue.status == "issued"
+    ).all()
+
+
+# VIEW MY ISSUE HISTORY
+@app.get("/library/history", tags=["Library"])
+def library_history(
+    current_user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    return db.query(models.BookIssue).filter(
+        models.BookIssue.user_id == current_user.id
+    ).order_by(models.BookIssue.id.desc()).all()
