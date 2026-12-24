@@ -5,3 +5,25 @@ __pycache__/
 auth.db
 auth-backup.db
 *.db
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Environment variables
+.env
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Backup files
+*.bak
+*backup*
+
+# Reports and temporary files
+reports/
+*.log
