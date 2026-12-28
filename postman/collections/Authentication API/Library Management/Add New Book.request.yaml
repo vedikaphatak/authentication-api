@@ -1,0 +1,33 @@
+$kind: http-request
+url: "{{base_url}}/books"
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \    \"title\": \"Machine Learning Basics\",\r
+
+    \    \"author\": \"Vedika\",\r
+
+    \    \"isbn\": \"9791234567890\",\r
+
+    \    \"total_copies\": 4\r
+
+    }"
+auth:
+  type: bearer
+  credentials:
+    token: "{{token}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Duplicate ISBN is rejected", function () {
+          pm.response.to.have.status(409);
+      });
+
+      pm.test("Correct error message is returned", function () {
+          const data = pm.response.json();
+          pm.expect(data.detail).to.eql("ISBN already exists");
+      });
+    language: text/javascript
+order: 3000

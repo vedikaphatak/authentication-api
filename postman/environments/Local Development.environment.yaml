@@ -1,0 +1,6 @@
+name: Local Development
+values:
+  - key: base_url
+    value: ''
+  - key: token
+    secret: true

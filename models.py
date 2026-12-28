@@ -30,6 +30,14 @@ class User(Base):
 
     password_hash = Column(String(255), nullable=False)
 
+    # Role-Based Access Control
+    role = Column(
+        String(20),
+        nullable=False,
+        default="member",
+        server_default="member"
+    )
+    
     token_version = Column(
         Integer,
         nullable=False,

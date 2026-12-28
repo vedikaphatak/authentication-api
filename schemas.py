@@ -1,4 +1,4 @@
-
+from typing import Literal
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
 
@@ -19,9 +19,9 @@ class UserResponse(BaseModel):
     first_name: str
     last_name: str
     email: EmailStr
+    role: str
 
     model_config = ConfigDict(from_attributes=True)
-
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
@@ -30,3 +30,6 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str = Field(min_length=8, max_length=128)
+
+class RoleUpdateRequest(BaseModel):
+    role: Literal["admin", "librarian", "member"]

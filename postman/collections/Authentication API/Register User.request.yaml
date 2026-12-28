@@ -1,0 +1,39 @@
+$kind: http-request
+description: ""
+url: http://127.0.0.1:8000/register
+method: POST
+body:
+  type: json
+  content: "{\r
+
+    \  \"first_name\": \"Test\",\r
+
+    \  \"last_name\": \"User\",\r
+
+    \  \"email\": \"vedika.postman2026@gmail.com\",\r
+
+    \  \"password\": \"TestPassword123\"\r
+
+    }"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("User registered successfully", function () {
+          pm.response.to.have.status(201);
+      });
+
+      pm.test("Response is JSON", function () {
+          pm.response.to.be.json;
+      });
+
+      pm.test("Response time is below 5 seconds", function () {
+          pm.expect(pm.response.responseTime).to.be.below(5000);
+      });
+
+      pm.test("User registration response contains data", function () {
+          const data = pm.response.json();
+          pm.expect(data).to.be.an("object");
+          pm.expect(data).to.not.be.empty;
+      });
+    language: text/javascript
+order: 2000
